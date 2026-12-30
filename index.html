@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Games</title>
+<style>
+  :root { color-scheme: dark; --bg: #14201c; --panel: #1e2e28; --text: #f3f0e4; --muted: #a9b8ae; --accent: #f5c542; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  button, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid #63766c; border-radius: 8px; padding: 8px 14px; min-height: 44px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #home { max-width: 1160px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+  h1 { font-size: 2.5rem; line-height: 1.1; margin: 0; }
+  #search { width: min(100%, 280px); }
+  #grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+  #grid a { display: block; color: inherit; text-decoration: none; background: var(--panel); border-radius: 10px; overflow: hidden; height: 100%; }
+  #grid a:hover .name { color: var(--accent); }
+  .art { aspect-ratio: 4 / 3; display: grid; place-items: center; font-size: 4rem; font-weight: 800; color: #14201c; }
+  .art img { width: 100%; height: 100%; object-fit: cover; }
+  .name { padding: 12px 14px; font-weight: 600; overflow-wrap: anywhere; }
+  #setup { border-top: 1px solid #63766c; margin-top: 40px; padding-top: 20px; max-width: 65ch; }
+  #setup h2 { font-size: 1.25rem; margin: 0; }
+  #message { color: var(--muted); }
+  #player { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+  #bar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; }
+  #bar h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #stage { flex: 1; min-height: 0; }
+  #stage iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+</style>
+</head>
+<body>
+<main id="home">
+  <header>
+    <h1>Games</h1>
+    <input id="search" type="search" placeholder="Search games" aria-label="Search games">
+  </header>
+  <p id="message" role="status"></p>
+  <ul id="grid"></ul>
+  <section id="setup" hidden>
+    <h2>Update the game list</h2>
+    <p>Keep this index.html in the same folder as your games. Press the button and choose that folder.
+      Your browser may call this an upload, but nothing leaves your computer.</p>
+    <button id="find">Find my games</button>
+    <input id="folder" type="file" webkitdirectory hidden>
+    <p id="result" role="status"></p>
+  </section>
+</main>
+<section id="player" hidden>
+  <div id="bar">
+    <button id="back">All games</button>
+    <h2 id="playing"></h2>
+    <button id="full">Full screen</button>
+  </div>
+  <div id="stage"></div>
+</section>
+<script>
+  // The list of games. The "Find my games" button fills this in.
+  /*GAMES-START*/
+  let games = [
+    {"id":"Canvas50/index.html","title":"Blackjack","url":"Canvas50/index.html"},
+    {"id":"Canvas30/index.html","title":"Chess","url":"Canvas30/index.html"}
+  ];
+  /*GAMES-END*/
+</script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const colors = ["#f5c542", "#ef8354", "#7cc6a4", "#8fb8ed", "#e59bb8", "#c3d350"];
+
+  function tile(game) {
+    const link = document.createElement("a");
+    link.href = "#" + encodeURIComponent(game.id);
+    const art = document.createElement("div");
+    art.className = "art";
+    art.setAttribute("aria-hidden", "true");
+    const hash = [...game.id].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 0);
+    art.style.background = colors[hash % colors.length];
+    const letter = [...game.title][0];
+    if (game.cover) {
+      const img = new Image();
+      img.alt = "";
+      img.loading = "lazy";
+      img.onerror = () => { art.textContent = letter; };
+      img.src = game.cover;
+      art.append(img);
+    } else {
+      art.textContent = letter;
+    }
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = game.title;
+    link.append(art, name);
+    const item = document.createElement("li");
+    item.append(link);
+    return item;
+  }
+
+  function list() {
+    const query = $("search").value.trim().toLowerCase();
+    const found = games.filter((g) => g.title.toLowerCase().includes(query));
+    $("grid").replaceChildren(...found.map(tile));
+    $("message").hidden = found.length > 0;
+    $("message").textContent = games.length ? "No games match your search." : "No games have been added yet.";
+  }
+
+  // The address holds the current game (#snake), so Back and shared links work.
+  function route() {
+    let id = "";
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
+    const game = games.find((g) => g.id === id);
+    $("home").hidden = !!game;
+    $("player").hidden = !game;
+    $("stage").replaceChildren();
+    document.title = game ? game.title : "Games";
+    if (!game) return;
+    $("playing").textContent = game.title;
+    const frame = document.createElement("iframe");
+    frame.title = game.title;
+    frame.allow = "fullscreen; autoplay; gamepad";
+    frame.onload = () => frame.focus();
+    frame.src = game.url;
+    $("stage").append(frame);
+  }
+
+  $("search").oninput = list;
+  $("back").onclick = () => { location.hash = ""; };
+  $("full").hidden = !document.fullscreenEnabled;
+  $("full").onclick = () => {
+    $("stage").requestFullscreen().then(() => $("stage").firstChild?.focus()).catch(() => {});
+  };
+  window.onhashchange = route;
+
+  // ---- Setup: only shown when opened from disk, or while the list is empty ----
+
+  const isHtml = (n) => /\.html?$/i.test(n);
+  const isImage = (n) => /\.(png|jpe?g|webp|gif|svg)$/i.test(n);
+  const stem = (n) => n.replace(/\.[^.]+$/, "");
+  const buildFolder = /^(dist|build|public|www|html5?|web|webgl)$/i;
+  const nice = (n) => n.replace(/[-_]+/g, " ").trim().replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase());
+
+  // paths: arrays of folder and file names, relative to this page's folder.
+  function findGames(paths) {
+    const root = { files: [], dirs: new Map() };
+    for (const path of paths) {
+      if (path.some((n) => n.startsWith(".") || n === "node_modules" || n === "_site")) continue;
+      let dir = root;
+      for (const name of path.slice(0, -1)) {
+        if (!dir.dirs.has(name)) dir.dirs.set(name, { files: [], dirs: new Map() });
+        dir = dir.dirs.get(name);
+      }
+      dir.files.push(path.at(-1));
+    }
+    const found = [];
+    const add = (path, name, cover) => found.push({
+      id: path.join("/"),
+      title: nice(name),
+      url: path.map(encodeURIComponent).join("/"),
+      cover: cover && cover.map(encodeURIComponent).join("/"),
+    });
+    const walk = (dir, at, cover) => {
+      const art = dir.files.find((n) => isImage(n) && /^(cover|thumbnail|thumb)$/i.test(stem(n)));
+      if (at.length && art) cover = [...at, art];
+      let pages = dir.files.filter(isHtml);
+      const index = pages.find((n) => /^index\.html?$/i.test(n));
+      if (at.length && (index || pages.length === 1)) {
+        // One folder, one game. Name it after the folder, not "dist" or "build".
+        const name = at.findLast((n) => !buildFolder.test(n)) ?? at[0];
+        add([...at, index ?? pages[0]], name, cover);
+        return;
+      }
+      if (!at.length) pages = pages.filter((n) => n.toLowerCase() !== "index.html");
+      for (const page of pages) {
+        const own = dir.files.find((n) => isImage(n) && stem(n) === stem(page));
+        add([...at, page], stem(page), own ? [...at, own] : undefined);
+      }
+      for (const [name, sub] of dir.dirs) walk(sub, [...at, name], cover);
+    };
+    walk(root, []);
+    return found.sort((a, b) => a.title.localeCompare(b.title, "en", { numeric: true }));
+  }
+
+  $("setup").hidden = location.protocol !== "file:" && games.length > 0;
+  $("find").onclick = () => $("folder").click();
+  $("folder").onchange = async () => {
+    const files = [...$("folder").files];
+    $("folder").value = "";
+    const say = (text) => { $("result").textContent = text; };
+    if (!files.length) return say("That folder is empty.");
+    const pathOf = (f) => f.webkitRelativePath.split("/").slice(1);
+    const self = files.find((f) => pathOf(f).join("/").toLowerCase() === "index.html");
+    const block = /\/\*GAMES-START\*\/[\s\S]*?\/\*GAMES-END\*\//;
+    const source = self ? await self.text() : "";
+    if (!block.test(source)) return say("This page is not in that folder. Put this index.html next to your games, open it from there, and choose that same folder.");
+    const found = findGames(files.map(pathOf));
+    if (!found.length) return say("No browser games found there. Games need an .html file to run.");
+
+    const rows = found.map((g) => "    " + JSON.stringify(g).replace(/</g, "\\u003c")).join(",\n");
+    const page = source.replace(block, () => `/*GAMES-START*/\n  let games = [\n${rows}\n  ];\n  /*GAMES-END*/`);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([page], { type: "text/html" }));
+    link.download = "index.html";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+
+    games = found;
+    list();
+    say(`Found ${found.length} game${found.length === 1 ? "" : "s"}. A new index.html was downloaded: move it into this folder, replacing the old one, to keep the list.`);
+  };
+
+  list();
+  route();
+</script>
+</body>
+</html>
